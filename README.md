@@ -5,7 +5,6 @@ A Java-based Inventory and Order Management REST API for product catalog managem
 ## Documentation
 
 - [API Documentation](docs/API.md) — contracts for all eight endpoints, DTOs, examples, status codes, pagination, and errors.
-- [Implementation Guide](docs/IMPLEMENTATION_GUIDE.md) — candidate implementation scope, method responsibilities, and predefined versus candidate-owned code.
 - [Business Logic](docs/BUSINESS_LOGIC.md) — order, inventory, audit, locking, and hard-level policy rules.
 
 ## Technology stack
@@ -44,42 +43,7 @@ PostgreSQL
 
 Controllers handle HTTP requests, validate request inputs, and delegate operations to the appropriate services. Services own business validation, transaction boundaries, and order and inventory workflows, including the maximum distinct-SKU and inventory-adjustment policies. Repository methods use custom JPQL queries, entity relationship fetch joins, pessimistic write locks, and deterministic pagination to support the existing business workflows. Inventory movements are recorded in `InventoryAdjustment`. `GlobalExceptionHandler` returns a consistent `ApiError` response.
 
-## Repository Query Requirements — Hard Difficulty
-
-The repository layer evaluates practical Spring Data JPA skills through three custom JPQL workflows and pessimistic locking. Query complexity must come from the API's actual requirements rather than artificial filters or data conditions.
-
-### 1. ProductRepository.findBySkuForUpdate()
-
-- Match the product SKU case-insensitively using `UPPER`.
-- Apply `@Lock(LockModeType.PESSIMISTIC_WRITE)` because order placement and manual adjustments modify stock after retrieving the product.
-- Return an empty `Optional` when no matching SKU exists.
-- SKU uniqueness is enforced by the product creation workflow and database constraint; do not add minimum-ID selection or stock-eligibility filters.
-
-### 2. CustomerOrderRepository.findWithItemsById()
-
-- Retrieve the order by ID.
-- Use `LEFT JOIN FETCH` for the order's items and their associated products.
-- Use `DISTINCT` to avoid duplicate root orders when multiple items are fetched.
-- Preserve an existing order even when its item collection is empty.
-
-This supports the GET order endpoint by loading the order response's required relationships in the repository query.
-
-### 3. CustomerOrderRepository.findByIdForUpdate()
-
-- Retrieve the order by its ID.
-- Apply `@Lock(LockModeType.PESSIMISTIC_WRITE)` because cancellation changes order status and restores product stock.
-- Do not filter by item count. The service layer owns cancellation eligibility and repeat-cancellation rules.
-
-### 4. InventoryAdjustmentRepository.findHistoryForSku()
-
-- Join `InventoryAdjustment` to its associated `Product`.
-- Filter by the associated product SKU using a case-insensitive comparison.
-- Order by `createdAt DESC`, followed by `id DESC` as a deterministic tie-breaker.
-- Support Spring Data `Pageable` and return total-result metadata.
-
-The query supports the inventory-history endpoint and ensures stable newest-first pagination.
-
-### Repository Test Expectations
+### Repository Tests
 
 Repository tests execute the methods against persisted test data and assert returned results. They cover:
 
@@ -193,15 +157,6 @@ Start the application:
 - A known SKU with no inventory history returns 200 with an empty `items` array.
 - Errors use `timestamp`, `status`, `error`, and `messages`.
 
-## Additional assessment policies
-
-The service layer enforces two hard-level business rules directly:
-
-- An order may contain at most 20 distinct normalised SKUs. Duplicate lines differing only by case or surrounding whitespace count once and are aggregated.
-- A single inventory adjustment may change stock by at most 10,000 units in either direction. Magnitude is calculated using `long` arithmetic to handle `Integer.MIN_VALUE` safely.
-
-`OrderService.place()` and `InventoryAdjustmentService.adjust()` perform these checks as part of their normal service logic. Violations map to HTTP 400 through `InvalidInventoryAdjustmentException`.
-
 ## Test suite
 
 Tests are organized by package under `src/test/java/com/example/store`:
@@ -210,17 +165,3 @@ Tests are organized by package under `src/test/java/com/example/store`:
 - `service` — product, order, and inventory business logic
 - `repository` — JPQL queries, entity relationship fetching, locking, SKU filtering, ordering, and pagination
 - `exception` — GlobalExceptionHandler HTTP mapping and error response tests
-
-The assessment scoring configuration references only the ten test classes
-that evaluate the ten candidate-editable implementation files.
-
-Additional supporting tests may execute during the full Gradle test suite,
-but they do not contribute to the configured assessment scoring.
-
-## Assessment Guidelines
-
-- Implement only the designated candidate TODO sections.
-- Preserve existing public method signatures and API contracts.
-- Do not modify protected files or disable automated tests.
-- Keep entities, DTOs, database configuration, supporting utilities, and tests read-only where specified.
-- Ensure the project builds successfully and the required tests pass.

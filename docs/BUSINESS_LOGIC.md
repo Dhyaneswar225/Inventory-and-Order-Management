@@ -1,6 +1,6 @@
 # Business Logic and Invariants
 
-This document describes the observable business rules implemented by the Inventory and Order Management API. It is intended to be read alongside [API Documentation](API.md) and [Implementation Guide](IMPLEMENTATION_GUIDE.md).
+This document describes the observable business rules implemented by the Inventory and Order Management API. It is intended to be read alongside [API Documentation](API.md).
 
 ## 1. SKU normalization
 
@@ -32,7 +32,7 @@ Database constraints also enforce SKU uniqueness, positive price, and nonnegativ
 - Aggregate quantities for duplicate normalized SKUs.
 - Use overflow-safe addition (`Math.addExact`); reject a combined quantity that exceeds the integer range.
 
-### Hard-level order complexity policy
+### Order complexity policy
 
 - Default maximum: **20 distinct normalized SKUs per order**.
 - Duplicate lines for one normalized SKU count as one distinct SKU.
@@ -102,14 +102,6 @@ The operation is transactional so status, stock restoration, and audit writes re
 - On success, update product stock and insert one audit record.
 - Manual adjustment records have `orderId = null`.
 
-### Hard-level adjustment magnitude policy
-
-- Default maximum absolute delta: **10,000 units per request**.
-- Both positive and negative changes are subject to the same magnitude limit.
-- Magnitude is computed as `Math.abs((long) quantityDelta)` so `Integer.MIN_VALUE` cannot overflow the absolute-value check.
-- The policy is checked directly inside InventoryAdjustmentService.adjust() before the product is updated.
-- A request over the limit is a business-rule violation and maps to HTTP 400.
-
 ## 7. Inventory adjustment history
 
 - The SKU must identify an existing product; otherwise return 404.
@@ -142,10 +134,3 @@ For each inventory movement:
 - Manual adjustments use a null `orderId`.
 - Placement and cancellation audits reference the associated order ID.
 - Audit insertion and stock mutation share the same transaction as the triggering operation.
-
-
-## Service-level assessment limits
-
-- An order may contain at most 20 distinct normalised SKUs. Repeated lines for the same SKU are aggregated before the distinct-SKU count.
-- A single manual inventory adjustment may change stock by at most 10,000 units in either direction. The magnitude check must be overflow-safe.
-- Both limits are validated directly by their service methods and return HTTP 400 when violated.
